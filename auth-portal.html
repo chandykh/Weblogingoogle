@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ចូលប្រើប្រាស់ & បង្កើតគណនី</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+  <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-5">
+    <div class="text-center space-y-1">
+      <h1 class="text-2xl font-bold tracking-tight">ស្វាគមន៍មកកាន់ប្រព័ន្ធ</h1>
+      <p class="text-sm text-slate-400">ចូលប្រើប្រាស់ ឬបង្កើតគណនីថ្មីរបស់អ្នក</p>
+    </div>
+
+    <div id="alert-box" class="hidden rounded-xl px-4 py-3 text-sm border"></div>
+
+    <div id="session-panel" class="hidden rounded-xl bg-emerald-950/60 border border-emerald-700/60 p-4 space-y-3">
+      <div class="text-xs uppercase tracking-wider text-emerald-300 font-semibold">វគ្គប្រើប្រាស់បច្ចុប្បន្ន</div>
+      <div id="session-user" class="text-sm text-emerald-100 font-medium"></div>
+      <button id="logout-btn" type="button" class="w-full rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium py-2 transition">
+        ចាកចេញ
+      </button>
+    </div>
+
+    <div class="grid grid-cols-2 bg-slate-800/80 p-1 rounded-xl">
+      <button id="tab-login" type="button" class="py-2 text-sm font-medium rounded-lg bg-indigo-600 text-white transition">
+        ចូលប្រើប្រាស់
+      </button>
+      <button id="tab-signup" type="button" class="py-2 text-sm font-medium rounded-lg text-slate-300 hover:text-white transition">
+        បង្កើតគណនី
+      </button>
+    </div>
+
+    <form id="auth-form" class="space-y-4" novalidate>
+      <div id="name-field" class="hidden space-y-1.5">
+        <label for="name" class="block text-sm text-slate-300">ឈ្មោះពេញ</label>
+        <input id="name" name="name" type="text" placeholder="ឧទាហរណ៍៖ សុខា"
+          class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigo-500" />
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="email" class="block text-sm text-slate-300">អ៊ីមែល</label>
+        <input id="email" name="email" type="email" required placeholder="name@example.com"
+          class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigo-500" />
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <label for="password" class="block text-sm text-slate-300">ពាក្យសម្ងាត់</label>
+          <button id="toggle-password" type="button" class="text-xs text-indigo-400 hover:text-indigo-300">បង្ហាញ</button>
+        </div>
+        <input id="password" name="password" type="password" required minlength="6" placeholder="យ៉ាងហោចណាស់ ៦ តួអក្សរ"
+          class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm focus:outline-none focus:border-indigo-500" />
+      </div>
+
+      <button id="submit-btn" type="submit"
+        class="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2.5 text-sm transition">
+        ចូលប្រើប្រាស់
+      </button>
+    </form>
+
+    <div class="relative flex items-center py-1">
+      <div class="flex-grow border-t border-slate-800"></div>
+      <span class="mx-3 text-xs text-slate-500">ឬ បន្តជាមួយ</span>
+      <div class="flex-grow border-t border-slate-800"></div>
+    </div>
+
+    <div class="space-y-2.5">
+      <div id="google-btn-container" class="flex justify-center min-h-[40px]"></div>
+      <button type="button" data-oauth="Google"
+        class="w-full rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-medium py-2.5 transition">
+        ចូលតាម Google
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const AUTH_CONFIG = {
+      googleClientId: 'YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com',
+      googleCallbackEndpoint: '/api/auth/google',
+      sessionEndpoint: '/api/auth/session',
+      logoutEndpoint: '/api/auth/logout',
+    };
+
+    let mode = 'login';
+    let currentSession = null;
+
+    const tabLogin = document.getElementById('tab-login');
+    const tabSignup = document.getElementById('tab-signup');
+    const nameField = document.getElementById('name-field');
+    const submitBtn = document.getElementById('submit-btn');
+    const authForm = document.getElementById('auth-form');
+    const alertBox = document.getElementById('alert-box');
+    const sessionPanel = document.getElementById('session-panel');
+    const sessionUser = document.getElementById('session-user');
+    const passwordInput = document.getElementById('password');
+    const togglePasswordBtn = document.getElementById('toggle-password');
+
+    function showAlert(type, message) {
+      const styles = {
+        info: 'bg-sky-950/70 border-sky-700 text-sky-200',
+        error: 'bg-rose-950/70 border-rose-700 text-rose-200',
+        success: 'bg-emerald-950/70 border-emerald-700 text-emerald-200',
+      };
+      alertBox.className = `rounded-xl px-4 py-3 text-sm border ${styles[type] || styles.info}`;
+      alertBox.textContent = message;
+      alertBox.classList.remove('hidden');
+    }
+
+    function setMode(nextMode) {
+      mode = nextMode;
+      const isSignup = mode === 'signup';
+      nameField.classList.toggle('hidden', !isSignup);
+      submitBtn.textContent = isSignup ? 'បង្កើតគណនី' : 'ចូលប្រើប្រាស់';
+      tabLogin.className = `py-2 text-sm font-medium rounded-lg transition ${!isSignup ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`;
+      tabSignup.className = `py-2 text-sm font-medium rounded-lg transition ${isSignup ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`;
+    }
+
+    tabLogin.addEventListener('click', () => setMode('login'));
+    tabSignup.addEventListener('click', () => setMode('signup'));
+
+    togglePasswordBtn.addEventListener('click', () => {
+      const hidden = passwordInput.type === 'password';
+      passwordInput.type = hidden ? 'text' : 'password';
+      togglePasswordBtn.textContent = hidden ? 'លាក់' : 'បង្ហាញ';
+    });
+
+    function renderSession(user) {
+      currentSession = user;
+      sessionUser.textContent = `${user.name} (${user.email}) • ${user.provider || 'Google'}`;
+      sessionPanel.classList.remove('hidden');
+    }
+
+    authForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const email = document.getElementById('email').value.trim();
+      const password = passwordInput.value;
+      const name = document.getElementById('name').value.trim() || email.split('@')[0];
+
+      if (!email || !email.includes('@')) {
+        return showAlert('error', 'សូមបញ្ចូលអ៊ីមែលត្រឹមត្រូវ។');
+      }
+      if (password.length < 6) {
+        return showAlert('error', 'ពាក្យសម្ងាត់ត្រូវតែមានយ៉ាងហោចណាស់ ៦ តួអក្សរ។');
+      }
+
+      renderSession({ name, email, provider: mode === 'signup' ? 'គណនីថ្មី (Demo)' : 'អ៊ីមែល (Demo)' });
+      showAlert('success', mode === 'signup' ? 'បានបង្កើតគណនីសាកល្បងរួចរាល់។' : 'បានចូលប្រើប្រាស់សាកល្បងរួចរាល់។');
+    });
+
+    async function handleGoogleCredentialResponse(response) {
+      try {
+        const res = await fetch(AUTH_CONFIG.googleCallbackEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ credential: response.credential }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return showAlert('error', data?.message || 'ការផ្ទៀងផ្ទាត់ Google បានបរាជ័យ។');
+        }
+        renderSession(data.user);
+        showAlert('success', 'បានចូលតាម Google ដោយជោគជ័យ។');
+      } catch {
+        showAlert('error', 'មិនអាចភ្ជាប់ទៅកាន់ server បានទេ។');
+      }
+    }
+
+    function initGoogleSignIn() {
+      if (!window.google?.accounts?.id) return;
+      if (!AUTH_CONFIG.googleClientId || AUTH_CONFIG.googleClientId.startsWith('YOUR_GOOGLE_CLIENT_ID')) return;
+
+      window.google.accounts.id.initialize({
+        client_id: AUTH_CONFIG.googleClientId,
+        callback: handleGoogleCredentialResponse,
+      });
+
+      const container = document.getElementById('google-btn-container');
+      window.google.accounts.id.renderButton(container, {
+        theme: 'outline',
+        size: 'large',
+        text: 'signin_with',
+        width: 320,
+      });
+    }
+
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+      if (window.google?.accounts?.id && currentSession?.provider === 'Google') {
+        window.google.accounts.id.disableAutoSelect();
+      }
+      try {
+        await fetch(AUTH_CONFIG.logoutEndpoint, {
+          method: 'POST',
+          credentials: 'include',
+        });
+      } catch {}
+      currentSession = null;
+      sessionPanel.classList.add('hidden');
+      showAlert('info', 'អ្នកបានចាកចេញពីគណនីរួចរាល់។');
+    });
+
+    async function restoreServerSession() {
+      try {
+        const res = await fetch(AUTH_CONFIG.sessionEndpoint, {
+          method: 'GET',
+          credentials: 'include',
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data?.user?.email) {
+          renderSession(data.user);
+        }
+      } catch {}
+    }
+
+    window.addEventListener('load', () => {
+      initGoogleSignIn();
+      restoreServerSession();
+    });
+
+    document.querySelectorAll('[data-oauth]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!AUTH_CONFIG.googleClientId || AUTH_CONFIG.googleClientId.startsWith('YOUR_GOOGLE_CLIENT_ID')) {
+          showAlert('info', 'សូមប្តូរ AUTH_CONFIG.googleClientId ទៅជា Client ID ពិតពី Google Cloud Console ជាមុនសិន។');
+          return;
+        }
+        if (window.google?.accounts?.id) {
+          window.google.accounts.id.prompt();
+        }
+      });
+    });
+  </script>
+</body>
+</html>
